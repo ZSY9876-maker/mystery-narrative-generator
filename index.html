@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>诡秘叙事引擎 - 递进式微小说创作</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Serif+SC:wght@300;500:700&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
+    <!-- QR 码生成库 -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'mystery-bg': '#1A0033',
+                        'mystery-dark': '#0D001A',
+                        'mystery-silver': '#C0C0C0',
+                        'mystery-gold': '#D4AF37',
+                        'mystery-text': '#E0E0E0',
+                        'mystery-dim': '#888899',
+                    },
+                    fontFamily: {
+                        gothic: ['"Cinzel"', 'serif'],
+                        serif: ['"Noto Serif SC"', 'serif'],
+                        magic: ['"UnifrakturMaguntia"', 'cursive'],
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-10px)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #1A0033;
+            color: #E0E0E0;
+            font-family: 'Noto Serif SC', serif;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        .fog-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background: radial-gradient(circle at 50% 50%, rgba(26, 0, 51, 0.8), #000);
+            opacity: 0.6;
+            pointer-events: none;
+        }
+        
+        .fog-particle {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            filter: blur(8px);
+            animation: float 10s infinite ease-in-out;
+        }
+
+        .page-section {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            padding: 20px;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.8s ease-in-out, visibility 0.8s ease-in-out;
+            z-index: 10;
+            overflow-y: auto;
+        }
+
+        .page-section.active {
+            opacity: 1;
+            visibility: visible;
+            z-index: 20;
+        }
+
+        .typewriter::after {
+            content: '▋';
+            animation: blink 1s step-start infinite;
+            color: #D4AF37;
+            margin-left: 2px;
+        }
+        @keyframes blink { 50% { opacity: 0; } }
+
+        .btn-mystery {
+            background: transparent;
+            border: 1px solid #C0C0C0;
+            color: #C0C0C0;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        .btn-mystery:hover {
+            border-color: #D4AF37;
+            color: #D4AF37;
+            box-shadow: 0 0 15px rgba(212, 175, 55, 0.3);
+        }
+        .btn-mystery:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-back {
+            background: rgba(13, 0, 26, 0.6);
+            border: 1px solid #888899;
+            color: #888899;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 0.9em;
+        }
+        .btn-back:hover {
+            border-color: #C0C0C0;
+            color: #C0C0C0;
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0D001A; }
+        ::-webkit-scrollbar-thumb { background: #4A4A6A; border-radius: 3px; }
+        
+        .choice-card {
+            border: 1px solid rgba(192, 192, 192, 0.3);
+            background: rgba(13, 0, 26, 0.6);
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        .choice-card:hover {
+            border-color: #D4AF37;
+            background: rgba(26, 0, 51, 0.8);
+            transform: translateY(-2px);
+        }
+
+        .story-text {
+            line-height: 2;
+            text-indent: 2em;
+            margin-bottom: 1.5em;
+            white-space: pre-line;
+        }
+
+        .data-card {
+            background: linear-gradient(135deg, rgba(13, 0, 26, 0.8), rgba(26, 0, 51, 0.8));
+            border: 1px solid rgba(212, 175, 55, 0.3);
+            border-radius: 8px;
+            padding: 20px;
+            transition: all 0.3s ease;
+        }
+        .data-card:hover {
+            border-color: rgba(212, 175, 55, 0.6);
+            box-shadow: 0 0 20px rgba(212, 175, 55, 0.2);
+        }
+
+        .feedback-item {
+            background: rgba(13, 0, 26, 0.4);
+            border-left: 3px solid #D4AF37;
+            padding: 12px;
+            margin: 8px 0;
+            border-radius: 0 4px 4px 0;
+        }
+
+        .star-rating {
+            color: #D4AF37;
+            font-size: 1.2em;
+        }
+
+        .stat-number {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #D4AF37;
+            font-family: 'Cinzel', serif;
+        }
+
+        .progress-bar {
+            background: linear-gradient(90deg, #D4AF37, #FFD700);
+            border-radius: 4px;
+            transition: width 1s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="fog-bg" id="fog-container"></div>
+
+    <!-- 0. API Key 输入页 -->
+    <section id="page-api-key" class="page-section active">
+        <div class="w-full max-w-md bg-mystery-dark/80 p-8 rounded-sm border border-mystery-gold/30 shadow-2xl backdrop-blur-sm">
+            <div class="text-center mb-6">
+                <svg class="w-16 h-16 text-mystery-gold mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                </svg>
+                <h2 class="text-2xl text-mystery-gold font-gothic mb-2">API 密钥配置</h2>
+                <p class="text-xs text-mystery-dim">请输入您的 API Key（密钥仅存储在本地）</p>
+            </div>
+            
+            <input type="password" id="api-key-input" 
+                class="w-full bg-mystery-bg border border-mystery-dim/50 rounded-sm p-4 text-mystery-text focus:border-mystery-gold focus:outline-none focus:ring-1 focus:ring-mystery-gold transition-colors font-mono text-sm mb-4"
+                placeholder="sk-..."
+                value="">
+            
+            <div class="flex items-center mb-6">
+                <input type="checkbox" id="remember-key" class="mr-2" checked>
+                <label for="remember-key" class="text-xs text-mystery-dim">记住密钥（本地存储）</label>
+            </div>
+
+            <button onclick="saveApiKey()" class="btn-mystery px-10 py-3 rounded-sm text-lg w-full">开始旅程</button>
+        </div>
+    </section>
+
+    <!-- 1. 首页 -->
+    <section id="page-home" class="page-section">
+        <div class="text-center max-w-4xl mx-auto p-4">
+            <div class="mb-6 animate-float">
+                <svg class="w-20 h-20 text-mystery-gold mx-auto opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+            </div>
+            <h1 class="text-5xl font-gothic text-mystery-gold mb-4 tracking-widest">MYSTERY NARRATIVE</h1>
+            <h2 class="text-xl text-mystery-silver mb-8 font-light">在疯狂边缘 · 寻找锚点</h2>
+            <p class="text-mystery-dim mb-12 leading-relaxed">三幕递进创作，每幕 800-1200 字，你的选择重塑命运。</p>
+            <div class="flex gap-4 justify-center mb-12">
+                <button onclick="navigateTo('page-diary')" class="btn-mystery px-12 py-3 rounded-sm text-lg tracking-wider uppercase">开始占卜</button>
+                <button onclick="navigateTo('page-data')" class="btn-mystery px-12 py-3 rounded-sm text-lg tracking-wider uppercase">数据中心</button>
+            </div>
+            
+            <div class="grid grid-cols-3 gap-4 max-w-2xl mx-auto">
+                <div class="data-card text-center">
+                    <div class="text-mystery-dim text-sm mb-2">累计用户</div>
+                    <div class="stat-number" id="home-user-count">0</div>
+                    <div class="text-mystery-dim text-xs">人</div>
+                </div>
+                <div class="data-card text-center">
+                    <div class="text-mystery-dim text-sm mb-2">生成小说</div>
+                    <div class="stat-number" id="home-story-count">0</div>
+                    <div class="text-mystery-dim text-xs">篇</div>
+                </div>
+                <div class="data-card text-center">
+                    <div class="text-mystery-dim text-sm mb-2">平均评分</div>
+                    <div class="stat-number" id="home-avg-rating">0</div>
+                    <div class="star-rating">★</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 2. 数据中心页面 -->
+    <section id="page-data" class="page-section">
+        <div class="w-full max-w-5xl p-4">
+            <div class="text-center mb-8">
+                <h2 class="text-4xl font-gothic text-mystery-gold mb-4">📊 数据中心</h2>
+                <p class="text-mystery-dim">见证每一次创作的轨迹</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="data-card">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-gothic text-mystery-gold">累计用户</h3>
+                        <div class="stat-number mb-2" id="data-user-count">0</div>
+                    </div>
+                </div>
+                <div class="data-card">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-gothic text-mystery-gold">生成小说</h3>
+                        <div class="stat-number mb-2" id="data-story-count">0</div>
+                    </div>
+                </div>
+                <div class="data-card">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-gothic text-mystery-gold">用户反馈</h3>
+                        <div class="stat-number mb-2" id="data-feedback-count">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 评分分布 -->
+            <div class="data-card mb-8">
+                <h3 class="text-lg font-gothic text-mystery-gold mb-4">评分分布</h3>
+                <div class="space-y-3">
+                    <div class="flex items-center gap-4">
+                        <span class="text-mystery-dim w-16">5 星</span>
+                        <div class="flex-1 h-4 bg-mystery-dark rounded-full overflow-hidden">
+                            <div class="progress-bar h-full" id="rating-5" style="width: 0%"></div>
+                        </div>
+                        <span class="text-mystery-dim w-12 text-right" id="rating-5-count">0</span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <span class="text-mystery-dim w-16">4 星</span>
+                        <div class="flex-1 h-4 bg-mystery-dark rounded-full overflow-hidden">
+                            <div class="progress-bar h-full" id="rating-4" style="width: 0%"></div>
+                        </div>
+                        <span class="text-mystery-dim w-12 text-right" id="rating-4-count">0</span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <span class="text-mystery-dim w-16">3 星</span>
+                        <div class="flex-1 h-4 bg-mystery-dark rounded-full overflow-hidden">
+                            <div class="progress-bar h-full" id="rating-3" style="width: 0%"></div>
+                        </div>
+                        <span class="text-mystery-dim w-12 text-right" id="rating-3-count">0</span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <span class="text-mystery-dim w-16">2 星</span>
+                        <div class="flex-1 h-4 bg-mystery-dark rounded-full overflow-hidden">
+                            <div class="progress-bar h-full" id="rating-2" style="width: 0%"></div>
+                        </div>
+                        <span class="text-mystery-dim w-12 text-right" id="rating-2-count">0</span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <span class="text-mystery-dim w-16">1 星</span>
+                        <div class="flex-1 h-4 bg-mystery-dark rounded-full overflow-hidden">
+                            <div class="progress-bar h-full" id="rating-1" style="width: 0%"></div>
+                        </div>
+                        <span class="text-mystery-dim w-12 text-right" id="rating-1-count">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="data-card">
+                <h3 class="text-lg font-gothic text-mystery-gold mb-4">用户反馈</h3>
+                <div id="feedback-list" class="space-y-3 max-h-96 overflow-y-auto"></div>
+            </div>
+
+            <div class="mt-8 text-center">
+                <button onclick="navigateTo('page-home')" class="btn-mystery px-12 py-3 rounded-sm text-lg">返回首页</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- 3. 灵性日记 -->
+    <section id="page-diary" class="page-section">
+        <div class="w-full max-w-lg bg-mystery-dark/80 p-8 rounded-sm border border-mystery-dim/30 shadow-2xl backdrop-blur-sm">
+            <h2 class="text-2xl text-mystery-gold font-gothic mb-2">灵性日记</h2>
+            <p class="text-xs text-mystery-dim mb-6">写下你此刻的困扰。</p>
+            
+            <textarea id="diary-input" class="w-full h-40 bg-mystery-bg border border-mystery-dim/50 rounded-sm p-4 text-mystery-text focus:border-mystery-gold focus:outline-none focus:ring-1 focus:ring-mystery-gold resize-none transition-colors font-serif" placeholder="例如：最近感觉生活完全失控了..."></textarea>
+            
+            <div class="flex justify-between items-center mt-4">
+                <span id="char-count" class="text-xs text-mystery-dim">0 / 500</span>
+                <button onclick="navigateTo('page-test')" class="btn-mystery px-8 py-2 rounded-sm text-sm">下一步</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- 4. 命运占卜测试 -->
+    <section id="page-test" class="page-section">
+        <div class="w-full max-w-lg">
+            <div class="flex justify-between text-mystery-dim text-xs mb-4 uppercase tracking-widest">
+                <span>命运占卜</span>
+                <span id="test-progress">1/3</span>
+            </div>
+            
+            <div class="bg-mystery-dark/80 p-8 rounded-sm border border-mystery-dim/30 shadow-2xl min-h-[400px] flex flex-col justify-center backdrop-blur-sm">
+                <h3 id="question-title" class="text-xl text-mystery-text font-gothic mb-8 text-center"></h3>
+                <div id="options-container" class="space-y-4"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5. 故事配置确认 -->
+    <section id="page-config" class="page-section">
+        <div class="w-full max-w-lg bg-mystery-dark/80 p-8 rounded-sm border border-mystery-gold/30 shadow-2xl text-center backdrop-blur-sm">
+            <h2 class="text-2xl text-mystery-gold font-gothic mb-4">非凡档案已生成</h2>
+            
+            <div class="text-left space-y-4 mb-8 text-sm text-mystery-dim border-t border-b border-mystery-dim/30 py-4">
+                <div class="flex justify-between">
+                    <span>途径原型：</span>
+                    <span class="text-mystery-text" id="config-archetype">守护者</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>诡秘场景：</span>
+                    <span class="text-mystery-text" id="config-scenario">齿轮钟楼</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>神秘符号：</span>
+                    <span class="text-mystery-text" id="config-symbol">永恒怀表</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>情感基调：</span>
+                    <span class="text-mystery-text" id="config-diary-summary">待分析</span>
+                </div>
+            </div>
+
+            <button onclick="startStory()" class="btn-mystery px-10 py-3 rounded-sm text-lg w-full">开始第一幕创作</button>
+        </div>
+    </section>
+
+    <!-- 6. 加载页 -->
+    <section id="page-loading" class="page-section">
+        <div class="text-center">
+            <div class="w-16 h-16 border-2 border-mystery-dim/30 border-t-mystery-gold rounded-full animate-spin mx-auto mb-8"></div>
+            <h2 class="text-xl text-mystery-gold font-gothic mb-2">正在连接灵界...</h2>
+            <p id="loading-text" class="text-mystery-dim text-sm animate-pulse">解析命运丝线</p>
+            <p id="api-status" class="text-mystery-gold text-xs mt-4"></p>
+        </div>
+    </section>
+
+    <!-- 7. 故事阅读与选择页 -->
+    <section id="page-story" class="page-section">
+        <div class="w-full max-w-4xl p-4">
+            <div class="flex justify-between items-center mb-4">
+                <button onclick="goBackFromStory()" class="btn-back flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                    <span id="back-button-text">返回</span>
+                </button>
+                <span id="act-progress" class="text-mystery-dim text-sm">1/3</span>
+            </div>
+            
+            <div class="flex justify-between text-xs text-mystery-dim mb-2 uppercase tracking-widest">
+                <span id="act-title">第一幕：异变启程</span>
+            </div>
+            <div class="w-full h-1 bg-mystery-dark mb-8">
+                <div id="progress-bar" class="h-full bg-mystery-gold transition-all duration-1000" style="width: 33%"></div>
+            </div>
+
+            <div class="bg-mystery-dark/60 p-8 md:p-12 rounded-sm border border-mystery-dim/30 shadow-2xl backdrop-blur-sm min-h-[500px] mb-8 relative">
+                <div id="story-content" class="text-base leading-loose text-mystery-text font-serif typewriter story-text"></div>
+                <div id="word-count" class="text-right text-xs text-mystery-dim mt-4">字数：0 / 1000</div>
+            </div>
+
+            <div id="choice-area" class="space-y-4 hidden">
+                <p class="text-center text-mystery-gold text-sm mb-4 font-gothic">命运的岔路口，请做出你的选择：</p>
+                <div id="choices-container" class="grid gap-4"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 8. 灵性锚点解锁页 -->
+    <section id="page-anchor" class="page-section">
+        <div class="w-full max-w-4xl p-4">
+            <h2 class="text-3xl text-mystery-gold font-gothic mb-8 animate-float text-center">✨ 灵性锚点已解锁 ✨</h2>
+            
+            <div class="flex flex-col md:flex-row gap-8 items-center">
+                <div class="w-full md:w-1/3 flex justify-center">
+                    <div class="w-64 h-80 bg-gradient-to-br from-mystery-dark to-black border border-mystery-gold/50 rounded-lg flex flex-col items-center justify-center p-6 shadow-[0_0_30px_rgba(212,175,55,0.2)]">
+                        <div class="text-6xl mb-4 animate-float">⚖️</div>
+                        <h3 class="text-xl text-mystery-gold font-gothic mb-2 text-center" id="anchor-title">秩序之钟</h3>
+                        <p class="text-xs text-mystery-dim text-center italic" id="anchor-quote">"在混乱中建立秩序"</p>
+                    </div>
+                </div>
+
+                <div class="w-full md:w-2/3 bg-mystery-dark/80 p-6 rounded-sm border border-mystery-dim/30 backdrop-blur-sm">
+                    <h4 class="text-mystery-gold font-bold mb-3 border-b border-mystery-gold/30 pb-2">选择分析</h4>
+                    <div class="space-y-2 text-sm text-mystery-dim mb-6" id="choice-analysis"></div>
+
+                    <h4 class="text-mystery-gold font-bold mb-3 border-b border-mystery-gold/30 pb-2">核心解读</h4>
+                    <p class="text-mystery-text text-sm leading-relaxed mb-6" id="anchor-interpretation"></p>
+
+                    <h4 class="text-mystery-gold font-bold mb-3 border-b border-mystery-gold/30 pb-2">赋能肯定语</h4>
+                    <p class="text-mystery-gold font-magic text-lg text-center" id="anchor-affirmation"></p>
+
+                    <!-- 反馈表单 -->
+                    <div class="mt-6 pt-6 border-t border-mystery-dim/30">
+                        <h4 class="text-mystery-gold font-bold mb-3">为本次创作打分</h4>
+                        <div class="flex gap-2 mb-4" id="star-rating">
+                            <button onclick="setRating(1)" class="text-2xl hover:scale-110 transition">☆</button>
+                            <button onclick="setRating(2)" class="text-2xl hover:scale-110 transition">☆</button>
+                            <button onclick="setRating(3)" class="text-2xl hover:scale-110 transition">☆</button>
+                            <button onclick="setRating(4)" class="text-2xl hover:scale-110 transition">☆</button>
+                            <button onclick="setRating(5)" class="text-2xl hover:scale-110 transition">☆</button>
+                        </div>
+                        <textarea id="feedback-input" class="w-full h-20 bg-mystery-bg border border-mystery-dim/50 rounded-sm p-3 text-mystery-text focus:border-mystery-gold focus:outline-none focus:ring-1 focus:ring-mystery-gold resize-none text-sm mb-4" placeholder="分享你的感受（可选）"></textarea>
+                        <button onclick="submitFeedbackAndEnableShare()" class="btn-mystery px-6 py-2 rounded-sm text-sm w-full">提交反馈并生成卡片</button>
+                        <p id="feedback-thanks" class="text-mystery-gold text-sm mt-2 hidden text-center">✨ 感谢你的反馈！</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-12 flex gap-4 justify-center">
+                <button onclick="generateShareCard()" id="share-card-btn" class="btn-mystery px-8 py-2 rounded-sm" disabled>生成档案卡片</button>
+                <button onclick="location.reload()" class="text-mystery-dim hover:text-mystery-text text-sm underline">重新开始</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- 9. 分享页 -->
+    <section id="page-share" class="page-section">
+        <div class="w-full max-w-sm p-4">
+            <div class="bg-[#1a1a1a] text-white p-6 rounded-lg shadow-2xl relative border border-mystery-gold/20">
+                <div class="absolute -top-3 -right-3 bg-mystery-gold text-black text-xs font-bold px-2 py-1 rounded">
+                    No.<span id="share-archive-number">001</span>
+                </div>
+                
+                <div class="h-48 bg-gray-800 mb-4 rounded flex items-center justify-center overflow-hidden relative border border-mystery-dim/30">
+                    <div class="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent z-10"></div>
+                    <div class="text-6xl z-0 opacity-50">⚖️</div>
+                    <div class="absolute bottom-4 left-4 z-20 text-white">
+                        <p class="font-gothic text-lg italic" id="share-quote">"在混乱中建立秩序..."</p>
+                    </div>
+                </div>
+                
+                <h3 class="font-gothic text-xl font-bold mb-1 text-mystery-gold" id="share-title">秩序之钟</h3>
+                <p class="text-xs text-gray-500 mb-4">非凡档案 · <span id="share-date"></span></p>
+                
+                <!-- 二维码区域 -->
+                <div class="bg-white p-4 rounded mb-4">
+                    <div id="qrCodeBox" class="flex justify-center items-center min-h-[220px] bg-gray-100 rounded"></div>
+                    <p class="text-black text-xs text-center mt-3 font-medium">微信扫码下载微小说</p>
+                    <p class="text-gray-500 text-xs text-center">（24 小时后失效）</p>
+                </div>
+                
+                <div class="border-t border-gray-700 pt-4 flex justify-between items-center">
+                    <div class="text-xs text-gray-400">选择轨迹：<span id="share-path" class="text-mystery-dim"></span></div>
+                </div>
+            </div>
+            
+            <div class="mt-6 flex gap-4 justify-center">
+                <button onclick="downloadStoryTXT()" class="btn-mystery px-8 py-2 rounded-sm text-sm">下载完整故事</button>
+                <button onclick="location.reload()" class="text-mystery-dim hover:text-mystery-text text-sm underline">返回首页</button>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        // ==================== 数据中心模块 ====================
+        const DataManager = {
+            mockConfig: {
+                baseUsers: 100,
+                baseStories: 1000,
+                baseFeedbacks: 500,
+                feedbacks: [
+                    "故事很有创意，沉浸感很强",
+                    "三幕结构很完整，选择影响剧情的设计很棒",
+                    "克苏鲁风格很到位，氛围营造出色",
+                    "AI 生成质量不错，每次都有新意",
+                    "心理分析部分很有启发性"
+                ]
+            },
+
+            init() {
+                const stored = localStorage.getItem('mystery_data');
+                if (!stored) {
+                    this.resetToMock();
+                } else {
+                    this.data = JSON.parse(stored);
+                }
+                this.updateDisplay();
+            },
+
+            resetToMock() {
+                const config = this.mockConfig;
+                const ratingDist = { 1: 20, 2: 50, 3: 150, 4: 200, 5: 80 };
+                const feedbackList = config.feedbacks.map((text, i) => ({
+                    id: i + 1,
+                    rating: Math.floor(Math.random() * 3) + 3,
+                    text: text,
+                    date: new Date().toISOString()
+                }));
+
+                this.data = {
+                    users: config.baseUsers,
+                    stories: config.baseStories,
+                    feedbacks: config.baseFeedbacks,
+                    ratingDist: ratingDist,
+                    feedbackList: feedbackList,
+                    isMock: true
+                };
+                this.save();
+            },
+
+            save() {
+                localStorage.setItem('mystery_data', JSON.stringify(this.data));
+            },
+
+            recordStory() {
+                this.data.stories++;
+                if (!this.data.isMock) {
+                    this.data.users++;
+                }
+                this.save();
+                this.updateDisplay();
+                return this.data.stories;
+            },
+
+            recordFeedback(rating, text) {
+                this.data.feedbacks++;
+                this.data.ratingDist[rating] = (this.data.ratingDist[rating] || 0) + 1;
+                
+                if (text && text.trim()) {
+                    this.data.feedbackList.unshift({
+                        id: Date.now(),
+                        rating: rating,
+                        text: text.trim(),
+                        date: new Date().toISOString()
+                    });
+                    if (this.data.feedbackList.length > 50) {
+                        this.data.feedbackList = this.data.feedbackList.slice(0, 50);
+                    }
+                }
+                
+                this.data.isMock = false;
+                this.save();
+                this.updateDisplay();
+            },
+
+            getAvgRating() {
+                const total = Object.values(this.data.ratingDist).reduce((a, b) => a + b, 0);
+                if (total === 0) return 0;
+                const sum = Object.entries(this.data.ratingDist)
+                    .reduce((sum, [rating, count]) => sum + (rating * count), 0);
+                return (sum / total).toFixed(1);
+            },
+
+            updateDisplay() {
+                const data = this.data;
+                const avgRating = this.getAvgRating();
+
+                this.animateNumber('home-user-count', data.users);
+                this.animateNumber('home-story-count', data.stories);
+                document.getElementById('home-avg-rating').textContent = avgRating;
+
+                if (document.getElementById('data-user-count')) {
+                    this.animateNumber('data-user-count', data.users);
+                    this.animateNumber('data-story-count', data.stories);
+                    this.animateNumber('data-feedback-count', data.feedbacks);
+                    this.updateRatingDistribution();
+                    this.renderFeedbackList();
+                }
+            },
+
+            updateRatingDistribution() {
+                const ratingDist = this.data.ratingDist || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+                const maxCount = Math.max(...Object.values(ratingDist), 1);
+                
+                for (let i = 1; i <= 5; i++) {
+                    const count = ratingDist[i] || 0;
+                    const percent = (count / maxCount) * 100;
+                    
+                    const bar = document.getElementById(`rating-${i}`);
+                    const countEl = document.getElementById(`rating-${i}-count`);
+                    
+                    if (bar) bar.style.width = `${percent}%`;
+                    if (countEl) countEl.textContent = count;
+                }
+            },
+
+            animateNumber(elementId, target) {
+                const el = document.getElementById(elementId);
+                if (!el) return;
+                const current = parseInt(el.textContent) || 0;
+                const increment = Math.ceil((target - current) / 50);
+                if (current < target) {
+                    el.textContent = current + increment;
+                    setTimeout(() => this.animateNumber(elementId, target), 30);
+                } else {
+                    el.textContent = target;
+                }
+            },
+
+            renderFeedbackList() {
+                const container = document.getElementById('feedback-list');
+                if (!container) return;
+                const feedbacks = this.data.feedbackList.slice(0, 10);
+                container.innerHTML = feedbacks.map(fb => `
+                    <div class="feedback-item">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-mystery-dim text-sm">匿名用户</span>
+                            <div class="star-rating">${'★'.repeat(fb.rating)}${'☆'.repeat(5 - fb.rating)}</div>
+                        </div>
+                        <p class="text-mystery-text text-sm">${fb.text}</p>
+                    </div>
+                `).join('');
+            },
+
+            getStoryCount() {
+                return this.data.stories;
+            }
+        };
+
+        // ==================== 状态管理 ====================
+        const state = {
+            diary: "",
+            archetype: "Guardian",
+            scenario: "",
+            symbol: "",
+            act: 0,
+            choices: [],
+            isGenerating: false,
+            apiKey: '',
+            storyContext: {},
+            currentRating: 0,
+            storyNumber: 0,
+            fullStory: '',
+            feedbackSubmitted: false,
+            // 新增：故事核心元素（确保人物统一）
+            storyElements: {
+                protagonistName: '', // 主角名字
+                supportingCharacters: [], // 配角名字列表
+                startTime: '', // 故事开始时间
+                location: '' // 主要地点
+            }
+        };
+
+        let typeInterval = null;
+        let currentPage = 'page-api-key';
+
+        // ==================== API 配置 ====================
+        const API_CONFIG = {
+            ENDPOINT: 'https://api.deepseek.com/v1/chat/completions',
+            MODEL: 'deepseek-chat',
+            TIMEOUT: 60000
+        };
+
+        // ==================== API Key 管理 ====================
+        function checkApiKey() {
+            const savedKey = localStorage.getItem('mystery_api_key');
+            if (savedKey) {
+                document.getElementById('api-key-input').value = savedKey;
+                document.getElementById('remember-key').checked = true;
+            }
+        }
+
+        function saveApiKey() {
+            const apiKey = document.getElementById('api-key-input').value.trim();
+            const remember = document.getElementById('remember-key').checked;
+            
+            if (!apiKey || !apiKey.startsWith('sk-')) {
+                alert('请输入有效的 API Key（以 sk- 开头）');
+                return;
+            }
+            
+            state.apiKey = apiKey;
+            
+            if (remember) {
+                localStorage.setItem('mystery_api_key', apiKey);
+            }
+            
+            navigateTo('page-home');
+        }
+
+        // ==================== 页面导航 ====================
+        function navigateTo(pageId) {
+            const currentEl = document.getElementById(currentPage);
+            if (currentEl) {
+                currentEl.classList.remove('active');
+            }
+            
+            setTimeout(() => {
+                const targetEl = document.getElementById(pageId);
+                if (targetEl) {
+                    targetEl.classList.add('active');
+                    currentPage = pageId;
+                    
+                    if (pageId === 'page-test') initTest();
+                    if (pageId === 'page-data') DataManager.updateDisplay();
+                    if (pageId === 'page-story') updateBackButton();
+                    if (pageId === 'page-share') {
+                        setTimeout(() => {
+                            console.log('分享页已加载，开始生成二维码');
+                            generateQRCode();
+                        }, 1500);
+                    }
+                }
+            }, 800);
+        }
+
+        // ==================== 返回功能 ====================
+        function updateBackButton() {
+            const backBtn = document.querySelector('.btn-back');
+            const backText = document.getElementById('back-button-text');
+            
+            if (state.act === 1) {
+                backText.textContent = '返回配置';
+                backBtn.style.display = 'flex';
+            } else if (state.act === 2) {
+                backText.textContent = '返回第一幕';
+                backBtn.style.display = 'flex';
+            } else if (state.act === 3) {
+                backText.textContent = '返回第二幕';
+                backBtn.style.display = 'flex';
+            }
+        }
+
+        function goBackFromStory() {
+            if (state.act === 1) {
+                navigateTo('page-config');
+            } else if (state.act === 2) {
+                state.act = 1;
+                state.choices.pop();
+                renderActWithAPI(1, true);
+            } else if (state.act === 3) {
+                state.act = 2;
+                state.choices.pop();
+                renderActWithAPI(2, true);
+            }
+        }
+
+        // ==================== 测试题库 ====================
+        const questions = [
+            {
+                title: "在灰雾之上，你面前浮现出三张塔罗牌：",
+                options: [
+                    { text: "皇帝：端坐王座，手持权杖，象征秩序与掌控", type: "Guardian", tag: "守护者" },
+                    { text: "隐士：手持灯笼，独自前行，象征智慧与内省", type: "Seeker", tag: "窥秘人" },
+                    { text: "命运之轮：不停转动，象征变化与宿命", type: "Fate", tag: "宿命者" }
+                ]
+            },
+            {
+                title: "你推开一扇古老的门，里面是：",
+                options: [
+                    { text: "无数齿轮咬合的钟楼，时间错乱", type: "Clock", tag: "秩序空间" },
+                    { text: "摆满禁忌书籍的图书馆，低语不断", type: "Library", tag: "知识空间" },
+                    { text: "布满镜子的迷宫大厅，倒影陌生", type: "Maze", tag: "自我空间" }
+                ]
+            },
+            {
+                title: "你手中握着一件封印物，它是：",
+                options: [
+                    { text: "一只永远指向北方的怀表，即使颠倒", type: "Watch", tag: "方向" },
+                    { text: "一只流着泪的眼睛，能看透伪装", type: "Eye", tag: "洞察" },
+                    { text: "一段断裂的红色丝线，两端发光", type: "Thread", tag: "连接" }
+                ]
+            }
+        ];
+
+        // ==================== 日记页逻辑 ====================
+        const diaryInput = document.getElementById('diary-input');
+        const charCount = document.getElementById('char-count');
+        if (diaryInput) {
+            diaryInput.addEventListener('input', (e) => {
+                charCount.innerText = `${e.target.value.length} / 500`;
+                state.diary = e.target.value;
+            });
+        }
+
+        // ==================== 测试页逻辑 ====================
+        let currentQuestionIndex = 0;
+        
+        function initTest() {
+            currentQuestionIndex = 0;
+            renderQuestion();
+        }
+
+        function renderQuestion() {
+            const q = questions[currentQuestionIndex];
+            document.getElementById('question-title').innerText = q.title;
+            document.getElementById('test-progress').innerText = `${currentQuestionIndex + 1}/${questions.length}`;
+            
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+            
+            q.options.forEach(opt => {
+                const btn = document.createElement('div');
+                btn.className = "choice-card p-4 rounded-sm cursor-pointer flex items-center group";
+                btn.innerHTML = `
+                    <div class="w-8 h-8 rounded-full border border-mystery-dim mr-4 flex items-center justify-center group-hover:border-mystery-gold transition-colors">
+                        <div class="w-3 h-3 rounded-full bg-mystery-gold opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                    </div>
+                    <span class="text-mystery-text group-hover:text-mystery-gold transition-colors">${opt.text}</span>
+                `;
+                btn.addEventListener('click', () => handleAnswer(opt));
+                container.appendChild(btn);
+            });
+        }
+
+        function handleAnswer(opt) {
+            if (currentQuestionIndex === 0) state.archetype = opt.type;
+            if (currentQuestionIndex === 1) state.scenario = opt.tag;
+            if (currentQuestionIndex === 2) state.symbol = opt.tag;
+
+            currentQuestionIndex++;
+            if (currentQuestionIndex < questions.length) {
+                const container = document.querySelector('#page-test .bg-mystery-dark');
+                container.style.opacity = '0';
+                setTimeout(() => {
+                    renderQuestion();
+                    container.style.opacity = '1';
+                }, 300);
+            } else {
+                updateConfig();
+                navigateTo('page-config');
+            }
+        }
+
+        function updateConfig() {
+            const archMap = { 'Guardian': '守护者', 'Seeker': '窥秘人', 'Fate': '宿命者' };
+            document.getElementById('config-archetype').innerText = archMap[state.archetype];
+            document.getElementById('config-scenario').innerText = state.scenario;
+            document.getElementById('config-symbol').innerText = state.symbol;
+            document.getElementById('config-diary-summary').innerText = state.diary.substring(0, 20) + '...';
+        }
+
+        // ==================== 故事生成逻辑 ====================
+        function startStory() {
+            state.act = 1;
+            state.choices = [];
+            state.isGenerating = false;
+            state.fullStory = '';
+            state.feedbackSubmitted = false;
+            state.storyNumber = 0;
+            
+            // 初始化故事核心元素（确保人物统一）
+            const now = new Date();
+            state.storyElements = {
+                protagonistName: '', // 由 AI 生成
+                supportingCharacters: [],
+                startTime: `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`,
+                location: state.scenario
+            };
+            
+            state.storyContext = {
+                diary: state.diary,
+                archetype: state.archetype,
+                scenario: state.scenario,
+                symbol: state.symbol,
+                choices: [],
+                previousContent: '',
+                storyElements: state.storyElements
+            };
+            
+            navigateTo('page-loading');
+            setTimeout(() => startLoading(), 800);
+        }
+
+        function startLoading() {
+            const actText = state.act === 1 ? '第一幕' : state.act === 2 ? '第二幕' : '第三幕';
+            const texts = [`解析命运丝线...`, `构建${actText}场景...`, `召唤非凡特性...`, `生成${actText}...`];
+            let i = 0;
+            const el = document.getElementById('loading-text');
+            
+            const interval = setInterval(() => {
+                el.innerText = texts[i];
+                i++;
+                if (i >= texts.length) {
+                    clearInterval(interval);
+                    state.isGenerating = false;
+                    setTimeout(() => renderActWithAPI(state.act), 500);
+                }
+            }, 600);
+        }
+
+        async function renderActWithAPI(actNum, isBack = false) {
+            state.isGenerating = true;
+            state.act = actNum;
+            
+            navigateTo('page-story');
+            
+            setTimeout(async () => {
+                const actTitles = { 1: '异变启程', 2: '深渊探索', 3: '仪式升华' };
+                document.getElementById('act-title').innerText = `第${actNum}幕：${actTitles[actNum]}`;
+                document.getElementById('act-progress').innerText = `${actNum}/3`;
+                document.getElementById('progress-bar').style.width = `${actNum * 33}%`;
+                
+                updateBackButton();
+                
+                const contentEl = document.getElementById('story-content');
+                const choiceArea = document.getElementById('choice-area');
+                const choicesContainer = document.getElementById('choices-container');
+                const wordCountEl = document.getElementById('word-count');
+                
+                contentEl.innerHTML = '<p class="text-mystery-dim">正在生成故事...</p>';
+                choiceArea.classList.add('hidden');
+                choicesContainer.innerHTML = '';
+
+                try {
+                    const prompt = buildStoryPrompt(actNum);
+                    const storyData = await callStoryAPI(prompt, actNum);
+                    const parsedData = parseStoryResponse(storyData);
+                    
+                    // 第一幕时记录主角名字
+                    if (actNum === 1 && parsedData.protagonistName) {
+                        state.storyElements.protagonistName = parsedData.protagonistName;
+                    }
+                    
+                    state.fullStory += `\n\n=== 第${actNum}幕：${actTitles[actNum]} ===\n\n${parsedData.content}`;
+                    state.storyContext.previousContent = parsedData.content;
+                    
+                    contentEl.innerHTML = '';
+                    let charIndex = 0;
+                    const text = parsedData.content;
+                    
+                    typeInterval = setInterval(() => {
+                        if (charIndex < text.length) {
+                            contentEl.textContent += text.charAt(charIndex);
+                            charIndex++;
+                            wordCountEl.innerText = `字数：${charIndex} / ${text.length}`;
+                        } else {
+                            clearInterval(typeInterval);
+                            state.isGenerating = false;
+                            
+                            setTimeout(() => {
+                                choiceArea.classList.remove('hidden');
+                                parsedData.choices.forEach(choice => {
+                                    const btn = document.createElement('button');
+                                    btn.className = "btn-mystery w-full text-left p-4 rounded-sm";
+                                    btn.innerHTML = `<div class="font-gothic text-mystery-gold mb-1">【${choice.label}】</div><div class="text-sm text-mystery-dim">${choice.desc}</div>`;
+                                    btn.addEventListener('click', () => handleChoiceWithAPI(choice.id));
+                                    choicesContainer.appendChild(btn);
+                                });
+                            }, 500);
+                        }
+                    }, 30);
+                    
+                } catch (error) {
+                    contentEl.innerHTML = `<div class="text-center py-8"><p class="text-red-400 mb-4">故事生成失败</p><p class="text-mystery-dim text-sm">${error.message}</p><button onclick="renderActWithAPI(${actNum}, ${isBack})" class="btn-mystery px-6 py-2 rounded-sm text-sm mt-4">重试</button></div>`;
+                    state.isGenerating = false;
+                }
+            }, 800);
+        }
+
+        function parseStoryResponse(response) {
+            try {
+                const jsonMatch = response.match(/\{[\s\S]*\}/);
+                if (jsonMatch) {
+                    const data = JSON.parse(jsonMatch[0]);
+                    return {
+                        content: data.content || response,
+                        choices: data.choices || [],
+                        protagonistName: data.protagonistName || ''
+                    };
+                }
+            } catch (e) {}
+            return {
+                content: response,
+                choices: [
+                    { id: 'A', label: '探索', desc: '深入调查真相' },
+                    { id: 'B', label: '逃避', desc: '暂时离开这里' },
+                    { id: 'C', label: '对抗', desc: '直面恐惧' }
+                ],
+                protagonistName: ''
+            };
+        }
+
+        // ==================== 修改：故事提示词优化 ====================
+        function buildStoryPrompt(actNum) {
+            const context = state.storyContext;
+            const elements = state.storyElements;
+            const actTitles = { 1: '异变启程', 2: '深渊探索', 3: '终局升华' };
+            const timeProgress = { 1: '故事开始（夜晚）', 2: '30 分钟后', 3: '1 小时后（黎明前夕）' };
+            
+            // 构建提示词
+            let prompt = `你是一位专业网络小说作家，擅长创作克苏鲁神话风格的爆款短篇小说。
+
+【故事核心设定】
+- 故事时间：${elements.startTime}，${timeProgress[actNum]}
+- 主要地点：${elements.location}
+- 主角名字：${elements.protagonistName || '（第一幕请生成一个中文名字，后续保持一致）'}
+- 用户情感困境：${context.diary}
+- 用户选择轨迹：${context.choices.length > 0 ? context.choices.join(' → ') : '第一幕'}
+
+【第${actNum}幕：${actTitles[actNum]}】创作要求：
+
+`;
+            // 第一幕提示词
+            if (actNum === 1) {
+                prompt += `1. 开篇直接进入紧张场景，不要冗长背景介绍
+2. 生成主角的中文名字（2-3 字），后续幕次必须保持一致
+3. 建立核心冲突和悬疑氛围
+4. 引入 1-2 个关键配角（记录名字，后续保持一致）
+5. 字数：900-1100 字
+6. 结尾提供 3 个选择（A/B/C），每个选择都有明确后果
+
+【禁止】
+- 不要重复叙述同一场景
+- 不要出现"上一章""前一幕"等打破沉浸感的词汇
+- 不要过度解释设定，通过行动展现
+`;
+            }
+            // 第二幕提示词
+            else if (actNum === 2) {
+                prompt += `1. 紧接第一幕结尾的选择，时间推进 30 分钟
+2. 主角名字必须与第一幕一致：${elements.protagonistName}
+3. 深化冲突，揭示部分真相，但不要完全揭露
+4. 配角名字保持一致，不要引入新配角
+5. 字数：900-1100 字
+6. 结尾提供 3 个选择（A/B/C），风险递增
+
+【禁止】
+- 不要重复第一幕已发生的场景
+- 不要改变已建立的人物名字和关系
+- 不要时间跳跃过大
+`;
+            }
+            // 第三幕提示词
+            else if (actNum === 3) {
+                prompt += `1. 紧接第二幕结尾的选择，时间推进到黎明前夕
+2. 主角名字必须保持一致：${elements.protagonistName}
+3. 高潮对决，揭示核心真相
+4. 收束所有伏笔，给出情感闭环
+5. 字数：900-1100 字
+6. 结尾提供 3 个不同结局方向（A/B/C）
+
+【禁止】
+- 不要引入新人物
+- 不要重复前两幕的场景
+- 不要开放式结局，必须给出明确收尾
+`;
+            }
+
+            prompt += `
+【输出格式】（必须是有效 JSON）
+{
+    "content": "故事正文，不要包含任何 JSON 格式符号",
+    "choices": [
+        {"id": "A", "label": "2-4 字短语", "desc": "15-25 字描述"},
+        {"id": "B", "label": "2-4 字短语", "desc": "15-25 字描述"},
+        {"id": "C", "label": "2-4 字短语", "desc": "15-25 字描述"}
+    ],
+    "protagonistName": "主角名字（第一幕生成，后续保持一致）"
+}`;
+            
+            return prompt;
+        }
+
+        async function handleChoiceWithAPI(choiceId) {
+            if (state.isGenerating) return;
+            
+            state.choices.push(choiceId);
+            state.storyContext.choices.push(choiceId);
+            
+            if (state.act < 3) {
+                const nextAct = state.act + 1;
+                state.act = nextAct;
+                state.isGenerating = true;
+                navigateTo('page-loading');
+                setTimeout(() => renderActWithAPI(nextAct), 800);
+            } else {
+                generateAnchorWithAPI();
+            }
+        }
+
+        async function generateAnchorWithAPI() {
+            navigateTo('page-loading');
+            document.getElementById('loading-text').innerText = '生成灵性锚点...';
+            
+            try {
+                const anchorData = await callAnchorAPI(state.choices, state.diary);
+                const parsedAnchor = parseAnchorResponse(anchorData);
+                
+                document.getElementById('anchor-title').innerText = parsedAnchor.title || '灵性锚点';
+                document.getElementById('anchor-quote').innerText = parsedAnchor.quote || '"..."';
+                document.getElementById('anchor-interpretation').innerText = parsedAnchor.interpretation || '';
+                document.getElementById('anchor-affirmation').innerText = parsedAnchor.affirmation || '';
+
+                const labels = { 'A': '进取/冒险', 'B': '保守/防御', 'C': '内省/转化' };
+                document.getElementById('choice-analysis').innerHTML = state.choices.map((c, i) => 
+                    `<div class="flex justify-between border-b border-mystery-dim/20 pb-1"><span>第${i+1}幕选择：</span><span class="text-mystery-gold">${labels[c] || c}</span></div>`
+                ).join('');
+
+                document.getElementById('share-title').innerText = parsedAnchor.title || '灵性锚点';
+                document.getElementById('share-quote').innerText = parsedAnchor.quote || '"..."';
+                document.getElementById('share-path').innerText = state.choices.join(' → ');
+                
+                navigateTo('page-anchor');
+                
+            } catch (error) {
+                alert('锚点生成失败：' + error.message);
+                navigateTo('page-anchor');
+            }
+        }
+
+        function parseAnchorResponse(response) {
+            try {
+                const jsonMatch = response.match(/\{[\s\S]*\}/);
+                if (jsonMatch) return JSON.parse(jsonMatch[0]);
+            } catch (e) {}
+            return {
+                title: '灵性锚点',
+                quote: '"在疯狂边缘找到自我"',
+                interpretation: response,
+                affirmation: '"我是自己的锚点"'
+            };
+        }
+
+        // ==================== API 调用 ====================
+        async function callStoryAPI(prompt, actNumber) {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), API_CONFIG.TIMEOUT);
+            
+            const response = await fetch(API_CONFIG.ENDPOINT, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${state.apiKey}`
+                },
+                body: JSON.stringify({
+                    model: API_CONFIG.MODEL,
+                    messages: [
+                        { role: 'system', content: '你是一位专业网络小说作家，擅长创作克苏鲁神话风格的爆款短篇小说。输出 JSON 格式。' },
+                        { role: 'user', content: prompt }
+                    ],
+                    temperature: 0.7,
+                    max_tokens: 2500
+                }),
+                signal: controller.signal
+            });
+            
+            clearTimeout(timeoutId);
+            
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(`API 错误 ${response.status}: ${errorData.error?.message || '未知错误'}`);
+            }
+            
+            const data = await response.json();
+            return data.choices[0].message.content;
+        }
+
+        async function callAnchorAPI(choices, diary) {
+            const response = await fetch(API_CONFIG.ENDPOINT, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${state.apiKey}`
+                },
+                body: JSON.stringify({
+                    model: API_CONFIG.MODEL,
+                    messages: [
+                        { role: 'system', content: '返回 JSON：{"title": "锚点名称", "quote": "金句", "interpretation": "解读", "affirmation": "肯定语"}' },
+                        { role: 'user', content: `用户日记：${diary}\n选择：${choices.join(' → ')}\n生成心理分析` }
+                    ]
+                })
+            });
+            
+            if (!response.ok) throw new Error(`API 错误 ${response.status}`);
+            const data = await response.json();
+            return data.choices[0].message.content;
+        }
+
+        // ==================== 反馈和分享功能 ====================
+        function setRating(rating) {
+            state.currentRating = rating;
+            const stars = document.getElementById('star-rating').children;
+            for (let i = 0; i < stars.length; i++) {
+                stars[i].textContent = i < rating ? '★' : '☆';
+                stars[i].style.color = i < rating ? '#D4AF37' : '#888899';
+            }
+        }
+
+        function submitFeedbackAndEnableShare() {
+            if (state.currentRating === 0) {
+                alert('请先选择评分');
+                return;
+            }
+            
+            const feedbackText = document.getElementById('feedback-input').value;
+            
+            state.storyNumber = DataManager.recordStory();
+            DataManager.recordFeedback(state.currentRating, feedbackText);
+            
+            document.getElementById('feedback-thanks').classList.remove('hidden');
+            document.getElementById('feedback-input').disabled = true;
+            
+            state.feedbackSubmitted = true;
+            const shareBtn = document.getElementById('share-card-btn');
+            shareBtn.disabled = false;
+            
+            alert('✅ 反馈已提交！档案编号：' + String(state.storyNumber).padStart(3, '0') + '\n现在可以生成档案卡片了');
+        }
+
+        function generateShareCard() {
+            console.log('=== 生成档案卡片 ===');
+            console.log('feedbackSubmitted:', state.feedbackSubmitted);
+            console.log('storyNumber:', state.storyNumber);
+            
+            if (!state.feedbackSubmitted || state.storyNumber === 0) {
+                alert('请先提交反馈再生成档案卡片');
+                return;
+            }
+            
+            document.getElementById('share-archive-number').innerText = String(state.storyNumber).padStart(3, '0');
+            document.getElementById('share-date').innerText = new Date().toLocaleDateString('zh-CN');
+            
+            console.log('准备导航到分享页...');
+            navigateTo('page-share');
+        }
+
+        // ==================== 二维码生成函数 ====================
+        function generateQRCode() {
+            console.log('=== 开始生成二维码 ===');
+            
+            const container = document.getElementById('qrCodeBox');
+            if (!container) {
+                console.error('❌ 二维码容器未找到');
+                return;
+            }
+            
+            console.log('✓ 二维码容器已找到');
+            console.log('QRCode 库状态:', typeof QRCode);
+            
+            if (typeof QRCode === 'undefined') {
+                console.error('❌ QRCode 库未加载');
+                container.innerHTML = `
+                    <div class="text-center p-4">
+                        <p class="text-gray-600 text-sm mb-3">二维码加载中...</p>
+                        <button onclick="downloadStoryTXT()" class="btn-mystery px-4 py-2 rounded-sm text-xs">直接下载故事</button>
+                    </div>
+                `;
+                return;
+            }
+            
+            console.log('✓ QRCode 库已加载');
+            
+            // 二维码内容为完整故事下载链接
+            const storyData = {
+                title: document.getElementById('share-title')?.innerText || '诡秘叙事',
+                number: state.storyNumber,
+                date: new Date().toISOString(),
+                choices: state.choices,
+                story: state.fullStory
+            };
+            
+            const encodedData = btoa(encodeURIComponent(JSON.stringify(storyData)));
+            const currentUrl = window.location.href.split('#')[0];
+            const qrContent = `${currentUrl}#download=${encodedData}`;
+            
+            console.log('二维码 URL 长度:', qrContent.length);
+            
+            container.innerHTML = '';
+            
+            try {
+                new QRCode(container, {
+                    text: qrContent,
+                    width: 200,
+                    height: 200,
+                    colorDark: "#000000",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+                
+                console.log('✓ 二维码生成成功');
+            } catch (e) {
+                console.error('❌ 二维码生成失败:', e);
+                container.innerHTML = `
+                    <div class="text-center p-4">
+                        <p class="text-red-500 text-sm mb-3">二维码生成失败</p>
+                        <button onclick="downloadStoryTXT()" class="btn-mystery px-4 py-2 rounded-sm text-xs">直接下载故事</button>
+                    </div>
+                `;
+            }
+        }
+
+        // ==================== 下载 TXT 文件函数 ====================
+        function downloadStoryTXT() {
+            console.log('=== 下载 TXT 故事 ===');
+            
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const dateStr = `${year}${month}${day}`;
+            
+            const fileName = `我的小说_${dateStr}.txt`;
+            
+            const storyTitle = document.getElementById('share-title')?.innerText || '诡秘叙事';
+            const storyQuote = document.getElementById('share-quote')?.innerText || '';
+            const archiveNumber = document.getElementById('share-archive-number')?.innerText || '001';
+            const sharePath = document.getElementById('share-path')?.innerText || '';
+            
+            const txtContent = `
+${storyTitle}
+非凡档案 No.${archiveNumber}
+生成日期：${year}-${month}-${day}
+
+${storyQuote}
+
+选择轨迹：${sharePath}
+
+${state.fullStory}
+            `.trim();
+            
+            const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            console.log('✓ TXT 文件下载成功:', fileName);
+            alert(`📖 故事已下载！\n文件名：${fileName}\n\n可以用记事本直接打开`);
+        }
+
+        // ==================== 页面加载时检查下载请求 ====================
+        function checkDownloadRequest() {
+            const hash = window.location.hash;
+            if (hash.startsWith('#download=')) {
+                const encodedData = hash.substring(10);
+                try {
+                    const storyData = JSON.parse(decodeURIComponent(atob(encodedData)));
+                    downloadStoryFile(storyData);
+                } catch (e) {
+                    console.error('下载失败:', e);
+                }
+            }
+        }
+
+        function downloadStoryFile(storyData) {
+            const content = `${storyData.title || '诡秘叙事'}\n非凡档案 No.${String(storyData.number || '001').padStart(3, '0')}\n\n${storyData.story || ''}`;
+            
+            const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `诡秘叙事_${storyData.title || '故事'}_${storyData.number || '001'}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            setTimeout(() => {
+                alert('📖 故事下载已开始！');
+                window.location.hash = '';
+            }, 500);
+        }
+
+        function initParticles() {
+            const container = document.getElementById('fog-container');
+            if (!container) return;
+            for(let i=0; i<20; i++) {
+                const p = document.createElement('div');
+                p.className = 'fog-particle';
+                p.style.width = Math.random() * 100 + 50 + 'px';
+                p.style.height = p.style.width;
+                p.style.left = Math.random() * 100 + '%';
+                p.style.top = Math.random() * 100 + '%';
+                p.style.animationDuration = Math.random() * 10 + 10 + 's';
+                p.style.animationDelay = Math.random() * 5 + 's';
+                container.appendChild(p);
+            }
+        }
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('=== 页面加载完成 ===');
+            console.log('QRCode 库:', typeof QRCode !== 'undefined' ? '已加载 ✓' : '未加载 ✗');
+            initParticles();
+            checkApiKey();
+            DataManager.init();
+            checkDownloadRequest();
+        });
+    </script>
+</body>
+</html>
